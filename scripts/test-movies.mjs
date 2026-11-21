@@ -130,6 +130,16 @@ const prefs = {
   isolatePlayer: true,
 };
 const options = { ...prefs, startAt: 65 };
+const vidora = providers.MOVIE_PROVIDERS.find((p) => p.id === "vidora");
+assert.ok(vidora, "Vidora is available as a movie provider");
+assert.equal(
+  new URL(vidora.url(movie, options)).pathname,
+  `/movie/${movie.tmdbId}`,
+);
+assert.equal(
+  new URL(vidora.url(movie, options)).searchParams.get("startAt"),
+  "65",
+);
 for (const p of providers.MOVIE_PROVIDERS) {
   const url = new URL(p.url(movie, options));
   assert.equal(url.origin, p.origin, `${p.id} must stay on its fixed origin`);

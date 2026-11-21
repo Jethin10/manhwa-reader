@@ -36,6 +36,18 @@ function url(
 // Fixed, reviewed origins. Never proxy arbitrary URLs or execute provider scripts in our origin.
 export const MOVIE_PROVIDERS: MovieProvider[] = [
   {
+    id: "vidora",
+    name: "Vidora",
+    origin: "https://vidora.ac",
+    requiresTmdb: true,
+    note: "Integrated in Kairo. Playback, availability and catalog are provided by Vidora.",
+    url: (m, o) =>
+      url("https://vidora.ac", `/movie/${m.tmdbId}`, {
+        autoplay: o.autoplay,
+        ...(o.startAt > 0 ? { startAt: Math.floor(o.startAt) } : {}),
+      }),
+  },
+  {
     id: "cinesrc",
     name: "CineSrc",
     origin: "https://cinesrc.st",
