@@ -383,9 +383,8 @@ export default function MoviePlayer({
         </button>
         <button
           onClick={() => {
-            const stage =
-              container.current?.querySelector<HTMLElement>(".movie-stage");
-            void stage
+            const player = container.current;
+            void player
               ?.requestFullscreen?.()
               .then(() =>
                 (
@@ -765,7 +764,7 @@ function MovieFrame({
     <>
       <div
         ref={stage}
-        className="movie-stage relative aspect-video w-[min(100vw,calc((100dvh-72px)*16/9))] shrink-0 overflow-hidden bg-black"
+        className="movie-stage relative aspect-video max-h-[calc(100dvh-5rem)] w-[min(100vw,calc((100dvh-5rem)*16/9))] max-w-full shrink overflow-hidden bg-black"
       >
         <iframe
           ref={iframe}
