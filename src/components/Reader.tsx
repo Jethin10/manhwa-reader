@@ -480,10 +480,19 @@ export function Reader({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability check
     setCanFullscreen(!!document.fullscreenEnabled);
     const sync = () => setFullscreen(!!document.fullscreenElement);
+    sync();
     document.addEventListener("fullscreenchange", sync);
     return () => {
       document.removeEventListener("fullscreenchange", sync);
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      // Keep fullscreen when moving to another chapter; only exit when leaving the reader.
+      requestAnimationFrame(() => {
+        if (
+          !document.querySelector("[data-reader]") &&
+          document.fullscreenElement === document.documentElement
+        ) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      });
     };
   }, []);
   const toggleFullscreen = () => {
