@@ -79,6 +79,8 @@ export async function findMirrors(id: string): Promise<string[]> {
   );
 }
 
+const isEnglish = (c: Chapter) => !c.language || c.language === "en";
+
 /**
  * Which copy of a chapter to open. Hosted pages beat links to official sites. Then the
  * sharpest copy as measured from its images (src/lib/page-quality.ts); sources not yet
@@ -89,7 +91,6 @@ function rank(c: Chapter, primary: string, measured: SourceQuality = {}) {
   const q = measured[providerOf(c.id)];
   const quality = !q ? qualityOf(c.id) * 10 : q.broken ? -100 : 100 + q.score;
   return (
-    (c.language === "en" ? 100_000 : 0) +
     (c.externalUrl ? 0 : 1_000_000) +
     quality * 2 +
     (providerOf(c.id) === providerOf(primary) ? 1 : 0)
@@ -173,7 +174,7 @@ export const getMergedChapters = cache(async (id: string) => {
   const uploads: Chapter[] = [];
   const sources: SourceSummary[] = ids.map((x, i) => {
     const r = lists[i];
-    const list = r.status === "fulfilled" ? r.value : [];
+    const list = r.status === "fulfilled" ? r.value.filter(isEnglish) : [];
     for (const c of list) uploads.push({ ...c, source: sourceOf(x) });
     const numbers = list
       .map((c) => parseFloat(c.number ?? ""))
@@ -233,6 +234,6 @@ export function versionsOf(
   const key = chapterKey(number);
   if (!key) return [];
   return uploads
-    .filter((u) => !u.externalUrl && chapterKey(u.number) === key)
+    .filter((u) => !u.externalUrl && isEnglish(u) && chapterKey(u.number) === key)
     .sort((a, b) => rank(b, primary, measured) - rank(a, primary, measured));
 }

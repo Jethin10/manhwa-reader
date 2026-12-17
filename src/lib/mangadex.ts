@@ -299,7 +299,7 @@ function chapterNum(c: Chapter) {
   return Number.isFinite(n) ? n : -1;
 }
 
-/** Every MangaDex upload, including duplicate releases in different languages and groups. */
+/** Every English MangaDex upload, including duplicate releases by different groups. */
 export async function getAllUploads(mangaId: string): Promise<Chapter[]> {
   "use cache: remote";
   // Shared by every server instance; see CHAPTER_LIST_CACHE.
@@ -313,6 +313,7 @@ export async function getAllUploads(mangaId: string): Promise<Chapter[]> {
       {
         limit: 500,
         offset,
+        translatedLanguage: [LANG],
         contentRating: [...CONTENT_RATINGS, "erotica", "pornographic"],
         includes: ["scanlation_group"],
         "order[chapter]": "desc",
@@ -330,14 +331,10 @@ export async function getChapters(mangaId: string): Promise<Chapter[]> {
   const all = await getAllUploads(mangaId);
   const byNum = new Map<string, Chapter>();
   for (const c of all) {
+    if (c.language && c.language !== LANG) continue;
     const key = c.number ?? c.id;
     const prev = byNum.get(key);
-    if (
-      !prev ||
-      (prev.externalUrl && !c.externalUrl) ||
-      (prev.language !== LANG && c.language === LANG)
-    )
-      byNum.set(key, c);
+    if (!prev || (prev.externalUrl && !c.externalUrl)) byNum.set(key, c);
   }
   return [...byNum.values()].sort((a, b) => chapterNum(b) - chapterNum(a));
 }
