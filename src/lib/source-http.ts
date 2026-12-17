@@ -19,13 +19,15 @@ export const BROWSER_UA =
 // What each host's last failure taught us, so later requests skip routes that won't work
 // instead of waiting for their timeout again:
 //  - "relay": the host refuses or stalls on this server's IP, but the relay gets through;
-//  - "blocked": both routes failed, so requests fail fast (or serve the stale copy) for a while.
+//  - "blocked": repeated failures across all routes; pause briefly (30 s) before retrying.
 const RELAY_FOR = 60 * 60_000;
-const BLOCKED_FOR = 10 * 60_000;
+const BLOCKED_FOR = 30_000;
+const BLOCK_AFTER = 3;
 const routes = new Map<
   string,
   { via: "relay" | "blocked"; until: number; message: string }
 >();
+const failures = new Map<string, number>();
 
 /** Hosts currently failing on every route, for UI that wants to hide or label them. */
 export function blockedHosts() {
@@ -134,6 +136,10 @@ export async function sourceFetch(url: string, opts: Opts = {}) {
   const relay = relayEnabled();
   const known = routes.get(host);
   const route = known && known.until > Date.now() ? known : undefined;
+  if (known && !route && known.via === "blocked") {
+    routes.delete(host);
+    failures.delete(host);
+  }
 
   let error: HostError | undefined =
     route?.via === "blocked" ? new HostError(route.message, true) : undefined;
@@ -141,11 +147,15 @@ export async function sourceFetch(url: string, opts: Opts = {}) {
     route?.via === "blocked"
       ? []
       : route?.via === "relay" && relay
-        ? [true]
+        ? [true, true]
         : relay
           ? [false, true]
-          : [false];
-  for (const viaRelay of plan) {
+          : [false, false];
+  for (let i = 0; i < plan.length; i++) {
+    const viaRelay = plan[i];
+    if (i > 0 && plan[i - 1] === viaRelay) {
+      await new Promise((r) => setTimeout(r, 400));
+    }
     try {
       // With a relay to fall back on, a stalled direct route gives up sooner.
       const res = await attempt(
@@ -156,6 +166,7 @@ export async function sourceFetch(url: string, opts: Opts = {}) {
         },
         viaRelay,
       );
+      failures.delete(host);
       if (viaRelay && !route)
         routes.set(host, {
           via: "relay",
@@ -170,12 +181,17 @@ export async function sourceFetch(url: string, opts: Opts = {}) {
       if (!error.sick) throw error;
     }
   }
-  if (plan.length)
-    routes.set(host, {
-      via: "blocked",
-      until: Date.now() + BLOCKED_FOR,
-      message: error!.message,
-    });
+  if (plan.length) {
+    const count = (failures.get(host) ?? 0) + 1;
+    failures.set(host, count);
+    if (count >= BLOCK_AFTER) {
+      routes.set(host, {
+        via: "blocked",
+        until: Date.now() + BLOCKED_FOR,
+        message: error!.message,
+      });
+    }
+  }
   try {
     return new Response(new Uint8Array(await readFile(staleFile(url))), {
       headers: { "X-Stale": "1" },

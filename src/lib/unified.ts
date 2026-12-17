@@ -40,12 +40,23 @@ export type SourceSummary = {
 
 const latin = (t: string) => /^[\x20-\x7e]+$/.test(t);
 
+class NoMatchError extends Error {}
+
 /** The same title on every other source, found by title search and matched on normalized titles. */
 export async function findMirrors(id: string): Promise<string[]> {
   // Shared by every server instance: finding a series on five sites takes seconds.
   "use cache: remote";
   const series = await getSeries(id);
-  const queries = [series.title, ...series.altTitles.filter(latin).slice(0, 2)];
+  const seen = new Set<string>();
+  const queries = [series.title, ...series.altTitles.filter(latin)]
+    .map((q) => q.trim())
+    .filter((q) => {
+      const k = q.toLowerCase();
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .slice(0, 3);
   // Every title variant is searched at once, and a slow source only loses its own match.
   const found = await Promise.allSettled(
     PROVIDERS.filter((p) => p.id !== providerOf(id)).map((p) =>
@@ -58,7 +69,7 @@ export async function findMirrors(id: string): Promise<string[]> {
               limit: 12,
             });
             const hit = page.series.find((s) => sameTitle(s, series));
-            if (!hit) throw new Error("No match");
+            if (!hit) throw new NoMatchError();
             return hit.id;
           }),
         ),
@@ -68,11 +79,16 @@ export async function findMirrors(id: string): Promise<string[]> {
       ),
     ),
   );
-  // A source that timed out may still carry the title, so look again soon rather than in hours.
-  const slow = found.some(
-    (r) => r.status === "rejected" && !(r.reason instanceof AggregateError),
-  );
-  if (slow) cacheLife("minutes");
+  // If any source timed out or errored (not a clean "no match"), retry soon instead of
+  // caching a missing mirror for hours.
+  const failed = found.some((r) => {
+    if (r.status !== "rejected") return false;
+    if (r.reason instanceof AggregateError) {
+      return r.reason.errors.some((e) => !(e instanceof NoMatchError));
+    }
+    return !(r.reason instanceof NoMatchError);
+  });
+  if (failed) cacheLife({ stale: 30, revalidate: 60, expire: 120 });
   else cacheLife("hours");
   return found.flatMap((r) =>
     r.status === "fulfilled" && r.value ? [r.value] : [],
