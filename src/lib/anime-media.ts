@@ -1,7 +1,7 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { getAnimeServers } from "./anime";
-import { sourceFetch } from "./source-http";
+import { BROWSER_UA, sourceFetch } from "./source-http";
 import { imageSignature, validImageSignature } from "./image-signing";
 import { relayEnabled, relayUrl } from "./relay";
 import type { PlaybackMedia } from "./anime-playback";
@@ -54,15 +54,10 @@ export async function getStreamPlaylist(raw: string) {
   cacheLife({ stale: 15, revalidate: 30, expire: 60 });
   const url = new URL(raw);
   if (!allowedStreamUrl(url)) throw new Error("Stream not allowed.");
-  const res = await fetch(url, {
-    headers: {
-      Referer: "https://zokoanime.video/",
-      "User-Agent": "Mozilla/5.0",
-    },
-    redirect: "error",
-    signal: AbortSignal.timeout(8000),
+  const res = await sourceFetch(url.href, {
+    referer: "https://zokoanime.video/",
+    timeout: 8000,
   });
-  if (!res.ok) throw new Error("Playback host is unavailable.");
   const text = await res.text();
   if (!text.startsWith("#EXTM3U"))
     throw new Error("Invalid playback playlist.");
@@ -90,7 +85,7 @@ async function probeEdges(src: string) {
     const base = new URL(src, "https://zokoanime.video");
     const headers = {
       Referer: "https://zokoanime.video/",
-      "User-Agent": "Mozilla/5.0",
+      "User-Agent": BROWSER_UA,
     };
     const edgePromise = getEdges().catch(() => []);
     const text = await getStreamPlaylist(base.href);
@@ -123,11 +118,24 @@ async function probeEdges(src: string) {
         target.host = new URL(e.base).host;
         const start = performance.now();
         try {
-          const res = await fetch(target, {
+          let res = await fetch(target, {
             headers: { ...headers, Range: "bytes=0-1023" },
             redirect: "error",
             signal: AbortSignal.timeout(1500),
           });
+          if (!res.ok && relayEnabled()) {
+            await res.body?.cancel().catch(() => {});
+            res = await fetch(
+              relayUrl(target.href, {
+                referer: "https://zokoanime.video/",
+                ttl: 120,
+              }),
+              {
+                headers: { Range: "bytes=0-1023" },
+                signal: AbortSignal.timeout(2500),
+              },
+            );
+          }
           await res.body?.cancel();
           return res.ok
             ? {

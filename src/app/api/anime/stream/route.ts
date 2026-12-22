@@ -3,6 +3,11 @@ import {
   rewritePlaylist,
   verifyStreamUrl,
 } from "@/lib/anime-media";
+import { relayEnabled, relayUrl } from "@/lib/relay";
+import { BROWSER_UA } from "@/lib/source-http";
+
+const RELAY_FOR = 60 * 60_000;
+const relayHosts = new Map<string, number>();
 
 const MAX_CACHE = 96 * 1024 * 1024,
   MAX_ITEM = 8 * 1024 * 1024;
@@ -90,15 +95,50 @@ export async function GET(request: Request) {
           },
         },
       );
-    const upstream = await fetch(url, {
-      headers: {
-        Referer: "https://zokoanime.video/",
-        "User-Agent": "Mozilla/5.0",
-        ...(range ? { Range: range } : {}),
-      },
-      redirect: "error",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(25000)]),
-    });
+    const fetchUpstream = (viaRelay: boolean) =>
+      fetch(
+        viaRelay
+          ? relayUrl(url.href, {
+              referer: "https://zokoanime.video/",
+              ttl: 300,
+            })
+          : url,
+        {
+          headers: viaRelay
+            ? { ...(range ? { Range: range } : {}) }
+            : {
+                Referer: "https://zokoanime.video/",
+                "User-Agent": BROWSER_UA,
+                ...(range ? { Range: range } : {}),
+              },
+          redirect: viaRelay ? "follow" : "error",
+          signal: AbortSignal.any([
+            request.signal,
+            AbortSignal.timeout(viaRelay ? 25000 : 10000),
+          ]),
+        },
+      );
+    const preferRelay =
+      relayEnabled() && (relayHosts.get(url.hostname) ?? 0) > Date.now();
+    let upstream: Response;
+    try {
+      upstream = await fetchUpstream(preferRelay);
+      if (
+        !preferRelay &&
+        relayEnabled() &&
+        (upstream.status === 403 ||
+          upstream.status === 429 ||
+          upstream.status >= 500)
+      ) {
+        await upstream.body?.cancel().catch(() => {});
+        upstream = await fetchUpstream(true);
+        if (upstream.ok) relayHosts.set(url.hostname, Date.now() + RELAY_FOR);
+      }
+    } catch (err) {
+      if (preferRelay || !relayEnabled() || request.signal.aborted) throw err;
+      upstream = await fetchUpstream(true);
+      if (upstream.ok) relayHosts.set(url.hostname, Date.now() + RELAY_FOR);
+    }
     if (!upstream.ok || !upstream.body)
       return new Response("Playback host is unavailable", {
         status: upstream.status === 404 || upstream.status === 410 ? 404 : 502,
