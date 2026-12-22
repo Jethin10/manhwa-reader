@@ -54,17 +54,39 @@ export async function getStreamPlaylist(raw: string) {
   cacheLife({ stale: 15, revalidate: 30, expire: 60 });
   const url = new URL(raw);
   if (!allowedStreamUrl(url)) throw new Error("Stream not allowed.");
-  const res = await sourceFetch(url.href, {
+  const fetchOpts = {
     referer: "https://zokoanime.video/",
+    headers: { Origin: "https://zokoanime.video" },
     timeout: 8000,
-  });
+  };
+  let res: Response;
+  try {
+    res = await sourceFetch(url.href, fetchOpts);
+  } catch (err) {
+    const edges = await getEdges().catch(() => []);
+    const alt = edges
+      .map((e) => {
+        try {
+          const mirror = new URL(url.href);
+          mirror.host = new URL(e.base).host;
+          return mirror.host !== url.host && allowedStreamUrl(mirror)
+            ? mirror
+            : null;
+        } catch {
+          return null;
+        }
+      })
+      .find((m): m is URL => m !== null);
+    if (!alt) throw err;
+    res = await sourceFetch(alt.href, fetchOpts);
+  }
   const text = await res.text();
   if (!text.startsWith("#EXTM3U"))
     throw new Error("Invalid playback playlist.");
   return text;
 }
 
-async function getEdges() {
+export async function getEdges() {
   "use cache";
   cacheLife("hours");
   const data = (await (

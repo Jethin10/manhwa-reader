@@ -1,4 +1,6 @@
 import {
+  allowedStreamUrl,
+  getEdges,
   getStreamPlaylist,
   rewritePlaylist,
   verifyStreamUrl,
@@ -95,18 +97,20 @@ export async function GET(request: Request) {
           },
         },
       );
-    const fetchUpstream = (viaRelay: boolean) =>
+    const fetchUpstream = (target: URL, viaRelay: boolean) =>
       fetch(
         viaRelay
-          ? relayUrl(url.href, {
+          ? relayUrl(target.href, {
               referer: "https://zokoanime.video/",
+              headers: { Origin: "https://zokoanime.video" },
               ttl: 300,
             })
-          : url,
+          : target,
         {
           headers: viaRelay
             ? { ...(range ? { Range: range } : {}) }
             : {
+                Origin: "https://zokoanime.video",
                 Referer: "https://zokoanime.video/",
                 "User-Agent": BROWSER_UA,
                 ...(range ? { Range: range } : {}),
@@ -118,30 +122,56 @@ export async function GET(request: Request) {
           ]),
         },
       );
-    const preferRelay =
-      relayEnabled() && (relayHosts.get(url.hostname) ?? 0) > Date.now();
-    let upstream: Response;
-    try {
-      upstream = await fetchUpstream(preferRelay);
-      if (
-        !preferRelay &&
-        relayEnabled() &&
-        (upstream.status === 403 ||
-          upstream.status === 429 ||
-          upstream.status >= 500)
-      ) {
-        await upstream.body?.cancel().catch(() => {});
-        upstream = await fetchUpstream(true);
-        if (upstream.ok) relayHosts.set(url.hostname, Date.now() + RELAY_FOR);
+    const tryTarget = async (target: URL) => {
+      const preferRelay =
+        relayEnabled() && (relayHosts.get(target.hostname) ?? 0) > Date.now();
+      let res: Response;
+      try {
+        res = await fetchUpstream(target, preferRelay);
+        if (
+          !preferRelay &&
+          relayEnabled() &&
+          (res.status === 403 || res.status === 429 || res.status >= 500)
+        ) {
+          await res.body?.cancel().catch(() => {});
+          res = await fetchUpstream(target, true);
+          if (res.ok) relayHosts.set(target.hostname, Date.now() + RELAY_FOR);
+        }
+      } catch (err) {
+        if (preferRelay || !relayEnabled() || request.signal.aborted) throw err;
+        res = await fetchUpstream(target, true);
+        if (res.ok) relayHosts.set(target.hostname, Date.now() + RELAY_FOR);
       }
-    } catch (err) {
-      if (preferRelay || !relayEnabled() || request.signal.aborted) throw err;
-      upstream = await fetchUpstream(true);
-      if (upstream.ok) relayHosts.set(url.hostname, Date.now() + RELAY_FOR);
+      return res;
+    };
+    let upstream = await tryTarget(url);
+    if (!upstream.ok && upstream.status !== 404 && upstream.status !== 410) {
+      const edges = await getEdges().catch(() => []);
+      const alt = edges
+        .map((e) => {
+          try {
+            const mirror = new URL(url.href);
+            mirror.host = new URL(e.base).host;
+            return mirror.host !== url.host && allowedStreamUrl(mirror)
+              ? mirror
+              : null;
+          } catch {
+            return null;
+          }
+        })
+        .find((m): m is URL => m !== null);
+      if (alt) {
+        await upstream.body?.cancel().catch(() => {});
+        upstream = await tryTarget(alt);
+      }
     }
     if (!upstream.ok || !upstream.body)
       return new Response("Playback host is unavailable", {
         status: upstream.status === 404 || upstream.status === 410 ? 404 : 502,
+        headers: {
+          "X-Upstream-Status": String(upstream.status),
+          "X-Relay": relayEnabled() ? "1" : "0",
+        },
       });
     const type =
       upstream.headers.get("Content-Type") ?? "application/octet-stream";
@@ -170,7 +200,14 @@ export async function GET(request: Request) {
       return new Response(client, { status: upstream.status, headers });
     }
     return new Response(upstream.body, { status: upstream.status, headers });
-  } catch {
-    return new Response("Playback connection interrupted", { status: 502 });
+  } catch (err) {
+    return new Response("Playback connection interrupted", {
+      status: 502,
+      headers: {
+        "X-Stream-Error":
+          err instanceof Error ? err.message.slice(0, 120) : "unknown",
+        "X-Relay": relayEnabled() ? "1" : "0",
+      },
+    });
   }
 }
