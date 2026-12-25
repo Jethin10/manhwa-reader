@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { browseAnime } from "@/lib/anime";
 import { browseSeries, getStats } from "@/lib/catalog";
+import { ShowShelf } from "@/components/ShowShelf";
 import { searchMovies } from "@/lib/movies";
 import { PROVIDERS } from "@/lib/sources";
 import { AnimeCard } from "@/components/AnimeLibrary";
@@ -18,6 +19,7 @@ const EXPLORE = [
   { label: "Trending anime", href: "/anime?category=popular" },
   { label: "Airing now", href: "/anime?category=airing" },
   { label: "English dub", href: "/anime?category=dub" },
+  { label: "Web Series", href: "/web-series" },
   { label: "Popular movies", href: "/movies?category=popular" },
   { label: "New movies", href: "/movies?category=new" },
   { label: "Telugu picks", href: "/movies?category=telugu" },
@@ -65,6 +67,9 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
           </Suspense>
           <Suspense fallback={<RowSkeleton title="Movies" />}>
             <MovieResults q={q} />
+          </Suspense>
+          <Suspense fallback={<RowSkeleton title="Web Series" />}>
+            <ShowShelf q={q} />
           </Suspense>
           <Suspense fallback={<RowSkeleton title="Manhwa & Manga" />}>
             <ComicResults q={q} />

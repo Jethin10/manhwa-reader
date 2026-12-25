@@ -7,7 +7,7 @@ import {
   type MovieCategory,
 } from "./movie-types";
 
-const CINEMETA = "https://v3-cinemeta.strem.io";
+export const CINEMETA = "https://v3-cinemeta.strem.io";
 // Verified IMDb IDs. Regional shelves don't wait on twelve independent detail requests.
 const TELUGU = [
   ["tt8178634", "RRR", "2022", "579974"],
@@ -54,12 +54,12 @@ function regionalMovie([id, title, year, tmdbId]: string[]): Movie {
   };
 }
 
-async function json(url: string, ms = 7000): Promise<Record<string, unknown>> {
+export async function json(url: string, ms = 7000): Promise<Record<string, unknown>> {
   // Cinemeta redirects skip=0 to its canonical catalog URL. Requests start at fixed hosts.
   const response = await fetch(url, { signal: AbortSignal.timeout(ms) });
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
-    throw new Error("Movie catalog is temporarily unavailable.");
+    throw new Error("Catalog is temporarily unavailable.");
   }
   return response.json();
 }
@@ -72,8 +72,11 @@ function text(v: unknown): string {
   return typeof v === "string" || typeof v === "number" ? String(v) : "";
 }
 function normalize(raw: Record<string, unknown>): Movie | null {
+  return normalizeTitle(raw, "movie");
+}
+export function normalizeTitle(raw: Record<string, unknown>, type: "movie" | "series"): Movie | null {
   const id = text(raw.imdb_id || raw.id);
-  if (!isMovieId(id) || (raw.type && raw.type !== "movie")) return null;
+  if (!isMovieId(id) || (raw.type && raw.type !== type)) return null;
   const tmdbId = text(raw.moviedb_id);
   return {
     id,

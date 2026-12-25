@@ -16,6 +16,7 @@ type Bridge = {
   movieDownloadDelete: (id: string) => void;
   movieDownloadPlay: (id: string) => void;
   movieDownloadSpace: () => string;
+  episodeAudio?: (key: string, seconds: number) => boolean;
   movieStreamsReset: () => void;
 };
 
@@ -32,7 +33,12 @@ function bridge(): Bridge | null {
 export const movieDownloadsSupported = () => !!bridge();
 
 /** A video the movie player loaded that is long enough to be the movie itself. */
+export function openEpisodeAudio(key: string, time: number) {
+  return bridge()?.episodeAudio?.(key, Math.floor(time)) ?? false;
+}
+
 export type MovieStream = {
+  playbackId?: string;
   url: string;
   headers: Record<string, string>;
   kind: "file" | "hls";

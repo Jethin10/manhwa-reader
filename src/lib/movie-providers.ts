@@ -5,6 +5,7 @@ export type MoviePlaybackOptions = {
   quality: "auto" | "2160" | "1080" | "720" | "480";
   subtitles: string;
   startAt: number;
+  episode?: { season: number; number: number };
   seek: number;
 };
 export type MovieProvider = {
@@ -56,7 +57,8 @@ export const MOVIE_PROVIDERS: MovieProvider[] = [
     qualityPreference: true,
     note: "Resume, preferred resolution and player events. Availability varies by title.",
     url: (m, o) =>
-      url("https://cinesrc.st", `/embed/movie/${m.tmdbId}`, {
+      url("https://cinesrc.st", `/embed/${o.episode ? "tv" : "movie"}/${m.tmdbId}`, {
+        ...(o.episode ? { season: o.episode.season, episode: o.episode.number, autonext: false } : {}),
         autoplay: o.autoplay,
         t: Math.floor(o.startAt),
         seek: o.seek,
@@ -71,7 +73,9 @@ export const MOVIE_PROVIDERS: MovieProvider[] = [
     progress: "vidlink",
     note: "Resume and progress support. Quality and audio are inside its player.",
     url: (m, o) =>
-      url("https://vidlink.pro", `/movie/${m.tmdbId}`, {
+      url("https://vidlink.pro", o.episode
+        ? `/tv/${m.tmdbId}/${o.episode.season}/${o.episode.number}`
+        : `/movie/${m.tmdbId}`, {
         autoplay: o.autoplay,
         startAt: Math.floor(o.startAt),
         primaryColor: "ffffff",

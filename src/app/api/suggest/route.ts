@@ -2,6 +2,7 @@ import { browseAnime } from "@/lib/anime";
 import { providers, withTimeout } from "@/lib/catalog";
 import { coverSrc } from "@/lib/images";
 import { sameTitle } from "@/lib/titles";
+import { listShows } from "@/lib/web-series";
 import { searchMovies } from "@/lib/movies";
 import type { ProviderId } from "@/lib/sources";
 
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   if (q.length < 2) return Response.json({ items: [] });
   const section = params.get("section");
   const items =
-    section === "movies"
+    section === "web-series" ? await shows(q) : section === "movies"
       ? await movies(q)
       : section === "anime"
         ? await anime(q)
@@ -73,6 +74,7 @@ async function everything(q: string): Promise<Suggestion[]> {
   const kinds = await Promise.all([
     withTimeout(anime(q), 3000, "Anime").catch(() => []),
     withTimeout(movies(q), 3000, "Movies").catch(() => []),
+    withTimeout(shows(q), 3000, "Web Series").catch(() => []),
     withTimeout(manga(q), 3000, "Comics").catch(() => []),
   ]);
   const found: Suggestion[] = [];
@@ -86,4 +88,12 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 async function movies(q: string): Promise<Suggestion[]> {
   const result = await searchMovies(q).catch(() => null);
   return (result?.items ?? []).slice(0, LIMIT).map((m) => ({ id: m.id, title: m.title, cover: m.poster, kind: "Movie", meta: m.year, href: `/movies/${m.id}` }));
+}
+
+async function shows(q: string): Promise<Suggestion[]> {
+  const items = await listShows(q).catch(() => []);
+  return items.slice(0, LIMIT).map((m) => ({
+    id: m.id, title: m.title, cover: m.poster, kind: "Web Series",
+    meta: m.year, href: `/web-series/${m.id}`,
+  }));
 }

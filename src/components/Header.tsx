@@ -70,6 +70,11 @@ const MOVIES: Item = {
   label: "Movies",
   match: (p) => p.startsWith("/movies"),
 };
+const SHOWS: Item = {
+  href: "/web-series",
+  label: "Web Series",
+  match: (p) => p.startsWith("/web-series"),
+};
 const MANHWA: Item = {
   href: "/series",
   label: "Manhwa",
@@ -82,12 +87,13 @@ const MANGA: Item = {
 };
 const LIBRARY: Item = { href: "/bookmarks", label: "My List", match: inLibrary };
 
-const NAV = [HOME, ANIME, MOVIES, MANHWA, MANGA, LIBRARY];
+const NAV = [HOME, ANIME, MOVIES, SHOWS, MANHWA, MANGA, LIBRARY];
 
 const TABS = [
   { ...HOME, Icon: HouseIcon },
   { ...ANIME, Icon: PlayRectIcon },
   { ...MOVIES, Icon: FilmIcon },
+  { ...SHOWS, label: "Series", Icon: PlayRectIcon },
   {
     ...MANHWA,
     label: "Read",
@@ -197,7 +203,7 @@ export function Chrome({ path }: { path: string }) {
         className="site-chrome glass-bar fixed inset-x-0 bottom-0 z-40 shadow-[inset_0_0.5px_0_var(--color-hairline)] lg:hidden"
         style={{ paddingBottom: "var(--safe-bottom)" }}
       >
-        <ul className="mx-auto grid h-14 max-w-xl grid-cols-5">
+        <ul className="mx-auto grid h-14 max-w-xl grid-cols-6">
           {TABS.map(({ href, label, Icon, match }) => {
             const on = match(path);
             return (

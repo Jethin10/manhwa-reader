@@ -34,6 +34,12 @@ final class StreamSniffer {
     private static final double MIN_SECONDS = 20 * 60;
 
     private final Listener listener;
+    private final Map<String, JSONObject> playable = new java.util.LinkedHashMap<>();
+    private volatile int generation;
+
+    synchronized JSONObject lookup(String key) {
+        return playable.get(key);
+    }
     private final Set<String> seen = Collections.synchronizedSet(new HashSet<>());
     private final ExecutorService probes = Executors.newFixedThreadPool(2);
     /** The app's own server, whose requests (anime streams, images) are never movie copies. */
@@ -59,20 +65,30 @@ final class StreamSniffer {
         Map<String, String> headers = Http.copyHeaders(request.getRequestHeaders());
         String cookie = CookieManager.getInstance().getCookie(url);
         if (cookie != null && !cookie.isEmpty()) headers.put("Cookie", cookie);
+        int scope = generation;
         probes.execute(() -> {
             try {
                 JSONObject stream = hls ? probeHls(url, headers) : probeFile(url, headers);
                 if (stream == null) return;
                 stream.put("url", url);
                 stream.put("headers", new JSONObject(headers));
-                listener.onStream(stream);
+                synchronized (this) {
+                    if (scope != generation) return;
+                    String keyId = java.util.UUID.randomUUID().toString();
+                    stream.put("playbackId", keyId);
+                    playable.put(keyId, stream);
+                    if (playable.size() > 12) playable.remove(playable.keySet().iterator().next());
+                    listener.onStream(stream);
+                }
             } catch (Exception ignored) {
                 // Not a stream we can use.
             }
         });
     }
 
-    void forget() {
+    synchronized void forget() {
+        generation++;
+        playable.clear();
         seen.clear();
     }
 

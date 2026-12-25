@@ -1,3 +1,4 @@
+import { ShowShelf } from "@/components/ShowShelf";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -47,6 +48,9 @@ export default function Home() {
       <MyListRow />
       <Suspense fallback={<RowSkeleton />}>
         <MovieShelf title="Popular Movies" category="popular" />
+      </Suspense>
+      <Suspense fallback={<RowSkeleton />}>
+        <ShowShelf />
       </Suspense>
       <Suspense fallback={<RowSkeleton />}>
         <TopCharts />

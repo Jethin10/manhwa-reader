@@ -7,7 +7,7 @@ import type { Suggestion } from "@/app/api/suggest/route";
 import { ChevronRight, SearchIcon } from "./Icons";
 import { RetryImg } from "./RetryImg";
 
-export type SearchSection = "all" | "manga" | "anime" | "movies";
+export type SearchSection = "all" | "manga" | "anime" | "movies" | "web-series";
 
 // Suggestions already fetched this session, so retyping or backspacing is instant.
 const seen = new Map<string, Suggestion[]>();
@@ -40,6 +40,8 @@ export function SearchBox({
   const target =
     section === "all"
       ? "/search"
+      : section === "web-series"
+      ? "/web-series"
       : section === "movies"
       ? "/movies"
       : section === "anime"
@@ -52,6 +54,7 @@ export function SearchBox({
       ? "Search Kairo"
       : section === "movies"
         ? "Search movies"
+        : section === "web-series" ? "Search web series"
         : section === "anime"
           ? "Search anime"
           : "Search manga";
@@ -170,9 +173,10 @@ export function SearchBox({
         autoFocus={autoFocus}
         placeholder={
           section === "all"
-            ? "Anime, movies, manhwa, manga…"
+            ? "Anime, movies, series, comics…"
             : section === "movies"
             ? "Search movies or IMDb ID"
+            : section === "web-series" ? "Search web series or IMDb ID"
             : section === "anime"
               ? "Search anime"
               : "Search manga"

@@ -621,7 +621,7 @@ export default function MoviePlayer({
   );
 }
 
-function MovieFrame({
+export function MovieFrame({
   movie,
   provider,
   options,

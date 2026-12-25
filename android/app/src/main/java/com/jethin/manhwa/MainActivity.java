@@ -96,6 +96,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     private StreamSniffer sniffer;
+    private final androidx.activity.result.ActivityResultLauncher<Intent> episodePlayer =
+        registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
+            Intent data = result.getData();
+            if (data == null) return;
+            String progress = data.getStringExtra("episodeProgress");
+            if (progress != null) dispatch(getBridge().getWebView(), "mr:episode-return", progress);
+        });
 
     private static void dispatch(WebView view, String name, String json) {
         String js = "window.dispatchEvent(new CustomEvent('" + name + "',{detail:" + json + "}))";
@@ -179,6 +186,18 @@ public class MainActivity extends BridgeActivity {
                 WebView w = getBridge().getWebView();
                 w.post(() -> w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, !active));
             }
+        }
+
+        // Only accept a short-lived handle to a video observed by this WebView.
+        @JavascriptInterface
+        public boolean episodeAudio(String key, int seconds) {
+            JSONObject stream = sniffer.lookup(key);
+            if (stream == null || !stream.optString("url").startsWith("https://")) return false;
+            Intent intent = new Intent(MainActivity.this, MoviePlayerActivity.class)
+                .putExtra("episode", stream.toString())
+                .putExtra("start", Math.max(0, Math.min(seconds, 86400)) * 1000L);
+            runOnUiThread(() -> episodePlayer.launch(intent));
+            return true;
         }
 
         /** Forget streams already reported, so reopening a movie reports them again. */
