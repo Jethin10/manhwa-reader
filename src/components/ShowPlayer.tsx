@@ -9,7 +9,11 @@ import {
 } from "react";
 import { isMovieId, type Movie } from "@/lib/movie-types";
 import type { Episode } from "@/lib/web-series";
-import { MOVIE_PROVIDERS, type MoviePlayerEvent } from "@/lib/movie-providers";
+import {
+  MOVIE_PROVIDERS,
+  PLAY4U,
+  type MoviePlayerEvent,
+} from "@/lib/movie-providers";
 import { useMoviePreferences } from "@/lib/movie-library";
 import { useCaughtStreams, openEpisodeAudio } from "@/lib/native-movies";
 import { MovieFrame } from "./MoviePlayer";
@@ -96,7 +100,10 @@ function Episodes({ show, episodes, saved }: Props & { saved?: HistoryItem }) {
       ["vidlink", "cinesrc"].includes(p.id) &&
       !prefs.disabledProviders.includes(p.id),
   );
-  const [source, setSource] = useState(prefs.preferredProvider);
+  if (show.id === "tt4574334") providers.unshift(PLAY4U);
+  const [source, setSource] = useState(
+    show.id === "tt4574334" ? PLAY4U.id : prefs.preferredProvider,
+  );
   const provider =
     providers.find((p) => p.id === source) ??
     providers.find((p) => p.id === "vidlink") ??
@@ -111,7 +118,7 @@ function Episodes({ show, episodes, saved }: Props & { saved?: HistoryItem }) {
   const position = useRef(0);
   const [native, setNative] = useState(false);
   const streams = useCaughtStreams(
-    !!current && !native,
+    !!current && !native && provider !== PLAY4U,
     current && provider ? label(current) + provider.id : "",
   );
   // A master playlist carries all audio groups. A single rendition may omit them.
@@ -190,7 +197,7 @@ function Episodes({ show, episodes, saved }: Props & { saved?: HistoryItem }) {
                 provider={provider}
                 options={{
                   ...prefs,
-                  autoplay: true,
+                  autoplay: provider !== PLAY4U,
                   startAt,
                   episode: current,
                 }}
@@ -201,7 +208,7 @@ function Episodes({ show, episodes, saved }: Props & { saved?: HistoryItem }) {
                 onEvent={onEvent}
               />
             )}
-            {playbackId ? (
+            {provider === PLAY4U ? null : playbackId ? (
               <button
                 className="btn btn-gray"
                 onClick={() => {

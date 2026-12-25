@@ -13,7 +13,7 @@ export type MovieProvider = {
   name: string;
   origin: string;
   requiresTmdb?: boolean;
-  progress?: "cinesrc" | "vidlink" | "vidsrc";
+  progress?: "cinesrc" | "vidlink" | "vidsrc" | "play4u";
   qualityPreference?: boolean;
   /**
    * Refuses to play in any sandboxed frame. It runs unsandboxed: in the Android app the
@@ -34,6 +34,20 @@ function url(
     result.searchParams.set(key, String(value));
   return result.href;
 }
+// Only offered on the show whose episode and language metadata we verified.
+export const PLAY4U: MovieProvider = {
+  id: "play4u",
+  name: "Play4U · తెలుగు",
+  origin: "https://play4u.org",
+  progress: "play4u",
+  note: "Multi-audio episodes",
+  url: (show, { episode }) => {
+    if (show.id !== "tt4574334" || !episode) throw new Error("Unsupported episode");
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return url("https://play4u.org", `/series/${show.id}/s-${pad(episode.season)}/ep-${pad(episode.number)}`);
+  },
+};
+
 // Fixed, reviewed origins. Never proxy arbitrary URLs or execute provider scripts in our origin.
 export const MOVIE_PROVIDERS: MovieProvider[] = [
   {
@@ -373,7 +387,7 @@ export function decodeMovieEvent(
     time = outer.currentTime;
     duration = outer.duration;
   } else if (
-    provider.progress === "vidlink" &&
+    (provider.progress === "vidlink" || (provider.progress === "play4u" && outer.source === "play4u")) &&
     outer.type === "PLAYER_EVENT" &&
     outer.data &&
     typeof outer.data === "object"

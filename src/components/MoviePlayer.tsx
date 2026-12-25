@@ -21,6 +21,7 @@ import {
   type MoviePlaybackOptions,
   type MoviePlayerEvent,
 } from "@/lib/movie-providers";
+import { SeriesAudio } from "./SeriesAudio";
 import { MediaSheet } from "./MediaSheet";
 import { MovieDownloadSheet } from "./MovieDownloadSheet";
 import {
@@ -719,6 +720,21 @@ export function MovieFrame({
         event.source !== iframe.current?.contentWindow
       )
         return;
+      if (provider.progress === "play4u") {
+        const data = event.data?.data;
+        if (
+          event.data?.type !== "PLAYER_EVENT" ||
+          event.data.source !== "play4u" ||
+          data?.imdbId !== movie.id ||
+          Number(data.season) !== options.episode?.season ||
+          Number(data.episode) !== options.episode?.number
+        ) return;
+        // This player waits for the viewer to press play after picking a dub.
+        if (data.event === "ready" || data.event === "tracks") {
+          clearTimeout(timer);
+          setWaiting(false);
+        }
+      }
       const decoded = decodeMovieEvent(provider, event.data, movie);
       if (!decoded) return;
       if (decoded.event === "play") {
@@ -759,7 +775,7 @@ export function MovieFrame({
       clearInterval(watchdog);
       window.removeEventListener("message", message);
     };
-  }, [provider, movie, timeout, onEvent, options.startAt, options.autoplay]);
+  }, [provider, movie, timeout, onEvent, options.startAt, options.autoplay, options.episode]);
   return (
     <>
       <div
@@ -822,6 +838,10 @@ export function MovieFrame({
           </div>
         )}
       </div>
+      {provider.progress === "play4u" && options.episode && (
+        <SeriesAudio frame={iframe} startAt={options.startAt}
+          season={options.episode.season} episode={options.episode.number} />
+      )}
       {status && (
         <p role="status" className="t-footnote mt-3 max-w-xl px-4 text-center text-secondary">
           {status}
